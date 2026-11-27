@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1,user-scalable=no">
+<title>ECO RACE F1</title>
+<style>
+*{box-sizing:border-box}
+body{ margin:0; background:#dcebd9; font-family:Arial,sans-serif; color:#355446; overflow:hidden; user-select:none; }
+header{ text-align:center; padding:10px; background:#f5f0dc; }
+header h1{ margin:0; color:#d40000; font-size:25px; letter-spacing:3px; }
+header p{ margin:4px; color:#82977c; font-size:10px; letter-spacing:2px; }
+.dashboard{ display:flex; justify-content:space-around; background:#e7efdc; padding:10px 2px; font-size:13px; font-weight:bold; }
+.stat{text-align:center} .stat small{ display:block; color:#81937c; font-size:10px; margin-bottom:4px; }
+#gameContainer{ position:relative; width:100%; max-width:550px; height:65vh; min-height:350px; max-height:650px; margin:auto; overflow:hidden; border-radius:12px; box-shadow:0 5px 20px #577c6033; }
+canvas{ width:100%; height:100%; display:block; }
+#overlay{ position:absolute; inset:0; z-index:5; background:#1a1a1add; display:flex; align-items:center; justify-content:center; flex-direction:column; text-align:center; color:white; padding:20px; }
+#overlay h2{ color:#ffde59; font-size:30px; letter-spacing:2px; }
+#overlay p{line-height:1.7;font-size:14px}
+.mainBtn{ border:0; background:#ffde59; color:#000; border-radius:30px; padding:14px 30px; font-weight:bold; font-size:16px; margin-top:12px; box-shadow:0 4px 0 #d40000; }
+.hidden{display:none!important}
+#message{ text-align:center; color:#587b60; font-weight:bold; font-size:12px; padding:7px; }
+.controls{ display:flex; justify-content:center; gap:55px; padding:10px; }
+.control{ width:76px; height:52px; border:0; border-radius:17px; background:#f5eed7; color:#d40000; font-size:28px; box-shadow:0 4px 0 #c4d2b3; touch-action:none; }
+.control:active{ transform:translateY(3px); box-shadow:none; }
+footer{ text-align:center; font-size:10px; color:#82957b; }
+</style>
+</head>
+<body>
+<header><h1>🏁 F1 ECO RACE</h1><p>FORMULA 1 EDITION</p></header>
+<div class="dashboard">
+ <div class="stat"><small>⏱ TIEMPO</small><span id="timer">02:30</span></div>
+ <div class="stat"><small>❤️ VIDAS</small><span id="lives">♥ ♥ ♥</span></div>
+ <div class="stat"><small>⭐ PUNTOS</small><span id="score">0000</span></div>
+ <div class="stat"><small>🔥 NIVEL</small><span id="level">1</span></div>
+</div>
+<div id="gameContainer"><canvas id="canvas"></canvas><div id="overlay"><div style="font-size:55px">🏎️</div><h2>F1 RACE 2.0</h2><p>¡Monoplazas F1! 🏁<br>Evita los rivales<br><br>⏱️ Duración: 2:30<br>❤️ Vidas: 3</p><button class="mainBtn" onclick="startGame()">INICIAR CARRERA</button></div></div>
+<div id="message"> 🏁 ¡Ponte el casco, piloto! </div>
+<div class="controls"><button class="control" id="left">◀</button><button class="control" id="right">▶</button></div>
+<footer>F1 RACE • 2026</footer>
+<script>
+const canvas=document.getElementById("canvas"); const ctx=canvas.getContext("2d");
+const overlay=document.getElementById("overlay");
+let W=0,H=0; let running=false; let last=0; const DURATION=150; let time=DURATION; let score=0; let lives=3; let level=1; let playerLane=1; let playerX=0; let enemies=[]; let roadOffset=0; let spawn=0; let hitCooldown=0; let curve=0; let targetCurve=0; let flash=0; let particles=[];
+function resize(){ const rect=canvas.getBoundingClientRect(); W=rect.width; H=rect.height; const dpr=Math.min(window.devicePixelRatio||1,2); canvas.width=W*dpr; canvas.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); if(playerX===0)playerX=laneX(1,H*.82); }
+window.addEventListener("resize",resize); resize();
+function roadAt(y){ let horizon=H*.34; let t=Math.max(0,Math.min(1,(y-horizon)/(H*.72))); let halfWidth=W*(.055+.39*t); return { t, y, left:W/2-halfWidth, right:W/2+halfWidth, halfWidth, center:W/2+curve*t*W*.11 }; }
+function laneX(lane,y){ let road=roadAt(y); return road.center+(lane-1)*road.halfWidth*.65; }
+function drawSky(){ let g=ctx.createLinearGradient(0,0,0,H*.42); g.addColorStop(0,"#8ab4ff"); g.addColorStop(1,"#eaf0d4"); ctx.fillStyle=g; ctx.fillRect(0,0,W,H); ctx.fillStyle="#ffeaa7"; ctx.beginPath(); ctx.arc(W*.8,H*.12,25,0,Math.PI*2); ctx.fill(); ctx.fillStyle="#a8c5a2"; ctx.beginPath(); ctx.moveTo(0,H*.39); ctx.lineTo(W*.16,H*.15); ctx.lineTo(W*.31,H*.36); ctx.lineTo(W*.5,H*.13); ctx.lineTo(W*.75,H*.38); ctx.lineTo(W*.9,H*.19); ctx.lineTo(W,H*.37); ctx.lineTo(W,H*.45); ctx.lineTo(0,H*.45); ctx.fill(); ctx.fillStyle="#80ad86"; ctx.beginPath(); ctx.moveTo(0,H*.34); ctx.quadraticCurveTo(W*.25,H*.27,W*.5,H*.4); ctx.quadraticCurveTo(W*.75,H*.27,W,H*.39); ctx.lineTo(W,H*.5); ctx.lineTo(0,H*.5); ctx.fill(); }
+function drawCloud(x,y,s){ ctx.fillStyle="#f6f4e7"; ctx.beginPath(); ctx.arc(x,y,s,0,Math.PI*2); ctx.arc(x+s*.8,y-5,s*.8,0,Math.PI*2); ctx.arc(x+s*1.5,y,s*.9,0,Math.PI*2); ctx.fill(); }
+function drawTree(x,y,size,color){ ctx.fillStyle="#8e795d"; ctx.fillRect(x-size*.07,y,size*.14,size*.4); ctx.fillStyle=color; for(let i=0;i<3;i++){ ctx.beginPath(); ctx.moveTo(x,y-size*(.8+i*.2)); ctx.lineTo(x-size*.5,y-size*.05+i*size*.2); ctx.lineTo(x+size*.5,y-size*.05+i*size*.2); ctx.fill(); } }
+function drawNature(){ for(let side of [-1,1]){ for(let i=0;i<12;i++){ let t=(i/12+roadOffset*.65)%1; let y=H*.34+t*H*.72; let road=roadAt(y); let distance=22+90*t; let x=road.center+side*(road.halfWidth+distance); let size=8+35*t; drawTree(x,y,size,i%2?"#789f78":"#658b68"); } } }
+function drawRoad(){ ctx.fillStyle="#91b78b"; ctx.fillRect(0,H*.34,W,H*.66); let top=roadAt(H*.34); let bottom=roadAt(H+20); ctx.fillStyle="#3a3a3a"; ctx.beginPath(); ctx.moveTo(top.left,H*.34); ctx.lineTo(top.right,H*.34); ctx.lineTo(bottom.right,H+20); ctx.lineTo(bottom.left,H+20); ctx.closePath(); ctx.fill(); ctx.strokeStyle="#fff"; ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(top.left,H*.34); ctx.lineTo(bottom.left,H+20); ctx.moveTo(top.right,H*.34); ctx.lineTo(bottom.right,H+20); ctx.stroke(); for(let lane=1;lane<=2;lane++){ for(let i=0;i<13;i++){ let t=(i/13+roadOffset)%1; let y=H*.34+t*H*.72; let r=roadAt(y); let x=r.center+(lane-1.5)*r.halfWidth*.65; let lineWidth=1+3*t; let lineHeight=3+20*t; ctx.fillStyle="#ffffff"; ctx.fillRect(x-lineWidth/2,y,lineWidth,lineHeight); } } }
+
+// *** CARRO FORMULA 1 ***
+function drawCar(x,y,scale,color,isPlayer=false){
+ let w=40*scale; // más angosto
+ let h=75*scale; // más largo como F1
+ ctx.save(); ctx.translate(x,y);
+
+ // Sombra alargada
+ ctx.fillStyle="#00000055"; ctx.beginPath(); ctx.ellipse(0,h*.45,w*.6,h*.12,0,0,Math.PI*2); ctx.fill();
+
+ // --- ALERÓN TRASERO ---
+ ctx.fillStyle="#111";
+ ctx.fillRect(-w*.55, h*.32, w*1.1, h*.08);
+ ctx.fillStyle=color;
+ ctx.fillRect(-w*.50, h*.30, w*1.0, h*.05);
+
+ // --- LLANTAS TRASERAS GRANDES ---
+ ctx.fillStyle="#1a1a1a";
+ ctx.beginPath(); ctx.arc(-w*.60, h*.15, w*.28, 0, Math.PI*2); ctx.fill();
+ ctx.beginPath(); ctx.arc(w*.60, h*.15, w*.28, 0, Math.PI*2); ctx.fill();
+ // rin
+ ctx.fillStyle="#888"; ctx.beginPath(); ctx.arc(-w*.60, h*.15, w*.14, 0, Math.PI*2); ctx.fill();
+ ctx.beginPath(); ctx.arc(w*.60, h*.15, w*.14, 0, Math.PI*2); ctx.fill();
+
+ // --- CUERPO PRINCIPAL (CHASIS) ---
+ ctx.fillStyle=color;
+ ctx.beginPath();
+ ctx.moveTo(0, -h*.52); // punta nariz
+ ctx.lineTo(w*.12, -h*.35);
+ ctx.lineTo(w*.18, h*.15);
+ ctx.lineTo(w*.12, h*.35);
+ ctx.lineTo(-w*.12, h*.35);
+ ctx.lineTo(-w*.18, h*.15);
+ ctx.lineTo(-w*.12, -h*.35);
+ ctx.closePath();
+ ctx.fill();
+
+ // --- COCKPIT / CABINA ---
+ ctx.fillStyle="#111";
+ ctx.beginPath();
+ ctx.ellipse(0, -h*.05, w*.18, h*.18, 0,0, Math.PI*2);
+ ctx.fill();
+ // piloto casco
+ ctx.fillStyle=isPlayer?"#ffde59":"#00d2ff";
+ ctx.beginPath();
+ ctx.arc(0, -h*.08, w*.12, 0, Math.PI*2);
+ ctx.fill();
+
+ // --- ALERÓN DELANTERO ---
+ ctx.fillStyle="#111";
+ ctx.beginPath();
+ ctx.moveTo(-w*.65, -h*.48);
+ ctx.lineTo(w*.65, -h*.48);
+ ctx.lineTo(w*.55, -h*.38);
+ ctx.lineTo(-w*.55, -h*.38);
+ ctx.closePath();
+ ctx.fill();
+ ctx.fillStyle=color;
+ ctx.fillRect(-w*.60, -h*.46, w*1.2, h*.04);
+
+ // --- LLANTAS DELANTERAS PEQUEÑAS ---
+ ctx.fillStyle="#1a1a1a";
+ ctx.beginPath(); ctx.arc(-w*.52, -h*.25, w*.20, 0, Math.PI*2); ctx.fill();
+ ctx.beginPath(); ctx.arc(w*.52, -h*.25, w*.20, 0, Math.PI*2); ctx.fill();
+ ctx.fillStyle="#888"; ctx.beginPath(); ctx.arc(-w*.52, -h*.25, w*.10, 0, Math.PI*2); ctx.fill();
+ ctx.beginPath(); ctx.arc(w*.52, -h*.25, w*.10, 0, Math.PI*2); ctx.fill();
+
+ // --- DETALLES Y NUMERO ---
+ ctx.fillStyle="white"; ctx.font=`bold ${9*scale}px Arial`; ctx.textAlign="center";
+ if(isPlayer){ ctx.fillText("1", 0, h*.05); } else { ctx.fillText("8", 0, h*.05); }
+
+ ctx.restore();
+}
+
+function createParticles(){ particles=[]; for(let i=0;i<25;i++){ particles.push({ x:Math.random()*W, y:H*.35+Math.random()*H*.65, size:1+Math.random()*2, speed:15+Math.random()*30 }); } }
+function drawParticles(dt){ particles.forEach(p=>{ p.y+=p.speed*dt; if(p.y>H)p.y=H*.35; ctx.fillStyle="#e6edc5"; ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2); ctx.fill(); }); }
+function drawPlayer(){ let y=H*.82; if(hitCooldown>0&&Math.floor(Date.now()/100)%2===0)return; drawCar(playerX,y,1.25,"#d40000",true); } // Ferrari rojo F1
+function createEnemy(){
+ let possible=[0,1,2].filter(lane=>{ return !enemies.some(e=> e.lane===lane && e.y<H*.34+115 ); });
+ if(possible.length===0)return; let lane=possible[Math.floor(Math.random()*possible.length)];
+ // Colores escuderias F1
+ enemies.push({ lane, y:H*.34+12, color:["#0600ef","#00d2be","#ff8700","#ffffff"][Math.floor(Math.random()*4)], passed:false });
+}
+function updateEnemies(dt,speed){ enemies.forEach(e=>{ e.y+=speed*dt; }); enemies.sort((a,b)=>a.y-b.y); }
+function drawEnemies(){ enemies.forEach(e=>{ let road=roadAt(e.y); let scale=.48+road.t*.92; let x=laneX(e.lane,e.y); drawCar(x,e.y,scale,e.color,false); }); }
+function move(direction){ if(!running)return; playerLane=Math.max(0,Math.min(2,playerLane+direction)); }
+function controls(id,direction){ let button=document.getElementById(id); button.addEventListener("pointerdown",e=>{ e.preventDefault(); move(direction); }); }
+controls("left",-1); controls("right",1);
+document.addEventListener("keydown",e=>{ if(e.key==="ArrowLeft"||e.key==="a")move(-1); if(e.key==="ArrowRight"||e.key==="d")move(1); });
+function collision(e){ let playerY=H*.82; let enemyX=laneX(e.lane,e.y); let vertical=Math.abs(e.y-playerY)<38; let horizontal=Math.abs(enemyX-playerX)<30; return vertical&&horizontal; }
+function updateHUD(){ let seconds=Math.max(0,Math.ceil(time)); document.getElementById("timer").textContent="0"+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"); document.getElementById("score").textContent=String(score).padStart(4,"0"); document.getElementById("level").textContent=level; document.getElementById("lives").textContent="♥ ".repeat(lives); }
+function drawBackground(dt){ roadOffset=(roadOffset+dt*.32*(1+level*.12))%1; targetCurve=Math.sin(Date.now()/4000)*.45; curve+=(targetCurve-curve)*dt*.35; drawSky(); drawCloud(W*.1,H*.12,13); drawCloud(W*.52,H*.18,10); drawCloud(W*.77,H*.09,15); drawNature(); drawRoad(); drawParticles(dt); }
+function finish(won){ running=false; overlay.classList.remove("hidden"); overlay.innerHTML=`<div style="font-size:55px">${won?"🏆":"🚧"}</div><h2>${won?"¡CAMPEÓN F1!":"¡ABANDONO!"}</h2><p>${won?"¡Ganaste el GP! 🏁":"¡Choque en boxes!"}<br><br>⭐ Puntos: ${score}<br>🔥 Nivel: ${level}</p><button class="mainBtn" onclick="startGame()">VOLVER A CORRER 🔄</button>`; document.getElementById("message").textContent=won?"🏁 ¡Carrera ganada!":"🚗 ¡Entra a pits!"; }
+function loop(timestamp){
+ if(!running)return; let dt=Math.min((timestamp-last)/1000,.04); last=timestamp; time-=dt; if(time<=0){ time=0; updateHUD(); finish(true); return; }
+ let progress=1-time/DURATION; level=1+Math.floor(progress*5); let speed=155+level*43; let spawnInterval=Math.max(.48,1.3-level*.12); spawn+=dt; if(spawn>=spawnInterval){ createEnemy(); spawn=0; }
+ if(hitCooldown>0)hitCooldown-=dt; let targetX=laneX(playerLane,H*.82); playerX+=(targetX-playerX)*Math.min(1,dt*9); drawBackground(dt); updateEnemies(dt,speed);
+ for(let i=enemies.length-1;i>=0;i--){ let e=enemies[i]; if(collision(e)&&hitCooldown<=0){ lives--; hitCooldown=1.3; flash=.2; enemies.splice(i,1); document.getElementById("message").textContent="💥 ¡Toque! Has perdido una vida"; if(lives<=0){ updateHUD(); finish(false); return; } continue; } if(e.y>H+70){ if(!e.passed){ score+=15; e.passed=true; } enemies.splice(i,1); } }
+ drawEnemies(); drawPlayer(); if(flash>0){ flash-=dt; ctx.fillStyle="#ffffff55"; ctx.fillRect(0,0,W,H); } updateHUD(); document.getElementById("message").textContent="🏁 NIVEL "+level+" • ¡MODO F1!"; requestAnimationFrame(loop);
+}
+function startGame(){ time=DURATION; score=0; lives=3; level=1; playerLane=1; playerX=laneX(1,H*.82); enemies=[]; spawn=0; hitCooldown=0; flash=0; roadOffset=0; curve=0; createParticles(); overlay.classList.add("hidden"); running=true; last=performance.now(); updateHUD(); document.getElementById("message").textContent="🏎️ ¡Semáforo apagado! ¡Vamos!"; requestAnimationFrame(loop); }
+function initialDraw(){ drawBackground(0); drawPlayer(); } initialDraw();
+</script>
+</body>
+</html>
